@@ -1,0 +1,1182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Training Compliance Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a compliance register — sticky tab bar, then one working view at a time; summary first, detail tables below. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --ink:#1b2230; --muted:#5b6475; --line:#dce1e9; --line-strong:#c3cad6;
+  --accent:#2c4e8e; --accent-ink:#ffffff; --accent-soft:#e5ebf6;
+  --pass:#1d7448; --pass-soft:#e1f1e8; --fail:#b0352d; --fail-soft:#f8e3e1; --plan:#86650d; --plan-soft:#f5eed8;
+  --f-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11151c; --surface:#19202a; --ink:#e5e9f0; --muted:#98a2b3; --line:#29313d; --line-strong:#3a4452;
+  --accent:#8eaeea; --accent-ink:#0f1520; --accent-soft:#1e2a3f;
+  --pass:#62c28f; --pass-soft:#16301f; --fail:#ef8a80; --fail-soft:#3a1d1b; --plan:#dcbb5c; --plan-soft:#352c12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11151c; --surface:#19202a; --ink:#e5e9f0; --muted:#98a2b3; --line:#29313d; --line-strong:#3a4452;
+  --accent:#8eaeea; --accent-ink:#0f1520; --accent-soft:#1e2a3f;
+  --pass:#62c28f; --pass-soft:#16301f; --fail:#ef8a80; --fail-soft:#3a1d1b; --plan:#dcbb5c; --plan-soft:#352c12; color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+.tog{font-weight:600;font-size:.85rem;border-radius:99px;padding:5px 12px;background:var(--surface);color:var(--muted);border:1px dashed var(--line-strong)}
+.tog.on{background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:5px 11px;font-size:.8rem;background:var(--surface);color:var(--muted)}
+.seg button+button{border-left:1px solid var(--line-strong)}
+.seg button.on-pass{background:var(--pass);color:var(--surface)}
+.seg button.on-fail{background:var(--fail);color:var(--surface)}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14.5px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 48px;margin:0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:none;margin:0 auto}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-top:20px;border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px}
+h1{font-family:var(--f-display);font-weight:800;font-size:1.55rem;letter-spacing:-.01em;margin:0;text-wrap:balance}
+.today{font-family:var(--f-mono);font-size:.8rem;color:var(--muted)}
+nav.tabs{display:flex;gap:4px;margin-top:14px;overflow-x:auto}
+nav.tabs a{font-family:var(--f-display);font-weight:700;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);
+  text-decoration:none;padding:9px 12px 10px;border-bottom:3px solid transparent;white-space:nowrap}
+nav.tabs a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
+nav.tabs a:hover{color:var(--ink)}
+nav.tabs .n{font-family:var(--f-mono);font-weight:400;letter-spacing:0;margin-left:5px;color:var(--muted)}
+
+main{padding-top:24px;display:grid;gap:22px}
+section.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 18px 20px;min-width:0}
+h2{font-family:var(--f-display);font-weight:700;font-size:1.05rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 14px;max-width:68ch}
+.eyebrow{font-family:var(--f-display);font-weight:700;font-size:.72rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:14px 16px}
+.kpi b{display:block;font-family:var(--f-display);font-weight:800;font-size:1.9rem;line-height:1.1;font-variant-numeric:tabular-nums;margin-top:4px}
+.kpi small{color:var(--muted)}
+@media (max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px}
+@media (max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+
+.scroll{overflow-x:auto;min-width:0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-family:var(--f-display);font-weight:700;font-size:.72rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+td.num,th.num{text-align:right}
+tr:last-child td{border-bottom:0}
+.mono{font-family:var(--f-mono);font-size:.85em}
+.muted{color:var(--muted)}
+
+.matrix th.tr{writing-mode:vertical-rl;transform:rotate(180deg);text-transform:none;letter-spacing:0;font-family:var(--f-body);font-weight:600;font-size:.78rem;color:var(--ink);padding:10px 6px;height:130px;max-height:160px;text-align:left}
+.matrix td.c{text-align:center;padding:6px}
+.cell{display:inline-grid;place-items:center;width:26px;height:22px;border-radius:4px;font-family:var(--f-mono);font-size:.78rem;font-weight:500}
+.cell.ok{background:var(--pass-soft);color:var(--pass)}
+.cell.no{background:var(--fail-soft);color:var(--fail)}
+.cell.na{color:var(--line-strong)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;color:var(--muted);font-size:.85rem}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+
+.pill{display:inline-block;font-family:var(--f-display);font-weight:700;font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;padding:3px 8px;border-radius:99px;white-space:nowrap}
+.pill.pass{background:var(--pass-soft);color:var(--pass)}
+.pill.fail{background:var(--fail-soft);color:var(--fail)}
+.pill.plan{background:var(--plan-soft);color:var(--plan)}
+.pill.idle{background:var(--accent-soft);color:var(--accent)}
+
+form.row,.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+label.f{display:grid;gap:4px;font-size:.8rem;color:var(--muted);flex:1 1 180px;min-width:0}
+input[type=text],input[type=month],select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line-strong);border-radius:6px;padding:8px 10px;width:100%;min-width:0}
+textarea{min-height:64px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font:inherit;font-weight:600;font-size:.88rem;border-radius:6px;padding:8px 14px;cursor:pointer;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.ghost{border-color:transparent;background:transparent;color:var(--muted);padding:5px 8px}
+button.ghost:hover{color:var(--ink);background:var(--bg)}
+button.danger.armed{background:var(--fail);border-color:var(--fail);color:var(--surface)}
+button:disabled{opacity:.5;cursor:not-allowed}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
+
+.testlayout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:1100px){.testlayout{grid-template-columns:minmax(0,1fr)}}
+.tlist{display:grid;gap:6px}
+.titem{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;text-align:left;width:100%;padding:10px 12px;border:1px solid var(--line);background:var(--surface);border-radius:6px;font-weight:400}
+.titem .m{font-family:var(--f-display);font-weight:700}
+.titem .s{grid-column:1/-1;color:var(--muted);font-size:.8rem}
+.titem[aria-current="true"]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.yr{font-family:var(--f-mono);font-size:.75rem;color:var(--muted);margin:8px 2px 0}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--accent);border-radius:99px;padding:3px 4px 3px 11px;font-size:.85rem;font-weight:600}
+.chip button{border:0;background:transparent;color:inherit;padding:0 6px;font-size:1rem;line-height:1}
+.block{display:grid;gap:10px;padding-top:16px;margin-top:16px;border-top:1px solid var(--line)}
+.missing{color:var(--fail);font-size:.85rem}
+
+.empty{border:1px dashed var(--line-strong);border-radius:8px;padding:22px;color:var(--muted);text-align:left}
+.empty b{color:var(--ink);display:block;font-family:var(--f-display);margin-bottom:2px}
+
+.chart svg{width:100%;height:auto;display:block}
+.chart text{fill:var(--muted);font-family:var(--f-mono);font-size:11px}
+.chart .lbl{fill:var(--ink);font-weight:500}
+
+.banner{background:var(--plan-soft);color:var(--plan);border-radius:6px;padding:10px 14px;font-size:.9rem}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:6px;font-size:.9rem;z-index:20;max-width:calc(100% - 32px)}
+@media (prefers-reduced-motion:no-preference){.titem,button{transition:background .12s,border-color .12s,color .12s}}
+input[type=date]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line-strong);border-radius:6px;padding:7px 10px;width:100%;min-width:0}
+.topic{border:1px solid var(--line-strong);border-radius:8px;margin-top:18px;overflow:hidden}
+.topic-head{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between;padding:14px 16px;background:var(--accent-soft)}
+.topic-head input{font-family:var(--f-display);font-weight:700;font-size:1.05rem;background:var(--surface)}
+.group{padding:16px;border-top:1px solid var(--line-strong);display:grid;gap:12px}
+.group-head{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:space-between}
+.group-head input{font-weight:600}
+.gstats{font-size:.85rem;color:var(--muted)}
+.gstats b{color:var(--ink)}
+.addrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:14px 16px;border-top:1px dashed var(--line-strong);background:var(--bg)}
+input.no{accent-color:var(--fail)}
+th.code{font-family:var(--f-mono);font-weight:500;letter-spacing:0;text-transform:none;font-size:.72rem;line-height:1.25;text-align:center;vertical-align:bottom;white-space:normal;overflow-wrap:anywhere;hyphens:auto;color:var(--ink)}
+.gtable{width:100%;table-layout:fixed}
+.gtable th,.gtable td{padding:6px 5px}
+.gtable td.c{text-align:center;padding:6px 2px}
+.gtable input[type=checkbox]{width:16px;height:16px}
+.gtable .seg button{padding:4px 8px}
+.gtable .xbtn{padding:2px 7px;font-size:1.05rem;line-height:1}
+@media (max-width:1000px){.topic-head,.group,.addrow{padding-left:12px;padding-right:12px}}
+.gtable td:first-child{overflow-wrap:anywhere}
+.lbl-sm{font-size:.8rem;color:var(--muted)}
+.rclayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px;align-items:start}
+@media (max-width:1100px){.rclayout{grid-template-columns:minmax(0,1fr)}}
+.rc-int{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}
+.rc-int input{width:64px;padding:6px 8px}
+.rc-int select{width:auto;padding:6px 8px}
+.rc-sel{border:0;background:transparent;padding:0;text-align:left;font-weight:600;color:var(--accent);cursor:pointer;font-family:var(--f-mono);font-size:.9rem}
+.rc-sel:hover{text-decoration:underline}
+tr.rc-on td{background:var(--accent-soft)}
+.rc-detail-head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+.rc-detail-head h2{font-family:var(--f-mono);font-size:1.15rem}
+.rcdate{max-width:170px}
+.soon-n{font-family:var(--f-mono);color:var(--muted);font-size:.8rem;width:28px}
+
+.ncell{display:inline-flex;align-items:center;gap:6px}
+.group th.gstart,.group td.gstart{border-left:1px solid var(--line-strong)}
+input.nabox{accent-color:var(--muted)}
+input.no:disabled{opacity:.25;cursor:not-allowed}
+button.nabtn{padding:2px 6px;font-size:.68rem;font-weight:700;letter-spacing:.04em;border-radius:4px;background:transparent;color:var(--muted);border:1px solid var(--line-strong)}
+button.nabtn:hover{color:var(--ink);border-color:var(--muted)}
+button.nabtn.on{background:var(--line);color:var(--ink);border-color:var(--line-strong);padding:4px 10px}
+.cell.skip{background:var(--line);color:var(--muted);width:auto;padding:0 5px;font-size:.66rem}
+/* ---------- v4: simpler navigation ---------- */
+.lnk{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--accent);cursor:pointer;text-align:left;border-radius:3px}
+.lnk:hover{text-decoration:underline}
+.lnk.code{font-family:var(--f-mono);font-size:.9em}
+.back{display:inline-block;margin-bottom:10px;font-size:.9rem}
+.hdr-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.intro{background:var(--accent-soft);border:1px solid var(--accent);border-radius:8px;padding:18px}
+.intro h2{margin-bottom:12px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:860px){.steps{grid-template-columns:minmax(0,1fr)}}
+.step{display:grid;gap:6px;align-content:start}
+.step .k{font-family:var(--f-mono);font-size:.75rem;color:var(--accent);font-weight:500}
+.step b{font-family:var(--f-display)}
+.step p{margin:0;color:var(--ink);font-size:.9rem}
+.kpi.alert b{color:var(--fail)}
+.kpi.warnk b{color:var(--plan)}
+.kpi .lnk{font-size:.82rem}
+.gbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 16px;border:0;border-top:1px solid var(--line-strong);border-radius:0;background:var(--surface);font-weight:400}
+.gbar:hover{background:var(--bg)}
+.gbar .chev{font-family:var(--f-mono);color:var(--muted);width:14px}
+.gbar .gn{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.gbar .gm{font-size:.85rem;color:var(--muted);white-space:nowrap}
+.group.open{background:var(--surface);box-shadow:inset 3px 0 0 var(--accent)}
+.cyc{width:100%;max-width:58px;height:30px;padding:0;border-radius:5px;font-family:var(--f-mono);font-size:.8rem;font-weight:600;border:1px solid var(--line)}
+.cyc.ok{background:var(--surface);color:var(--pass)}
+.cyc.fail{background:var(--fail);color:var(--surface);border-color:var(--fail)}
+.cyc.na{background:var(--line);color:var(--muted);border-color:var(--line-strong)}
+.legend .cyc{width:40px;height:24px;pointer-events:none}
+.warn{color:var(--plan);font-size:.8rem;font-weight:600}
+.dup{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}
+.dup:first-of-type{border-top:0}
+.dup .why{font-size:.8rem;color:var(--muted)}
+.search{max-width:360px}
+.srcnote{font-size:.78rem;color:var(--muted)}
+.pagehead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-start;justify-content:space-between}
+.pagehead h2{font-size:1.35rem}
+.pagehead .code{font-family:var(--f-mono)}
+.seenin{margin-top:10px;display:grid;gap:4px}
+.seenin ul{margin:0;padding-left:18px;display:grid;gap:3px;font-size:.9rem}
+/* ---------- shared online data ---------- */
+input[type=password],input[type=email],input[type=url]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line-strong);border-radius:6px;padding:8px 10px;width:100%;min-width:0}
+.gate{display:grid;justify-items:center;padding-block:40px 60px}
+.gate-card{width:100%;max-width:460px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:24px;display:grid;gap:14px}
+.gate-card h2{font-size:1.25rem;margin:0}
+.gate-card p{margin:0;color:var(--muted)}
+.gate-card form{display:grid;gap:12px}
+.gate-card label.f{flex:none}
+.gate-card .err{background:var(--fail-soft);color:var(--fail);border-radius:6px;padding:9px 12px;font-size:.9rem}
+.gate-card .opt{display:flex;gap:8px;align-items:flex-start;font-size:.9rem;color:var(--ink)}
+.gate-card .opt input{margin-top:2px}
+.gate-card .fine{font-size:.82rem;color:var(--muted)}
+.sync{font-size:.8rem;font-weight:600;white-space:nowrap}
+.sync.ok{color:var(--pass)}
+.sync.busy{color:var(--muted)}
+.sync.err{color:var(--fail)}
+.sync.remote{color:var(--accent)}
+.who{font-size:.8rem;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Training Compliance Tracker</h1>
+      <div class="hdr-actions">
+        <span class="today" id="today"></span>
+        <span id="sync" class="sync" role="status" aria-live="polite" hidden></span>
+        <button type="button" class="ghost" id="btn-help" hidden>How this works</button>
+        <span id="acct" class="hdr-actions" hidden>
+          <button type="button" class="ghost" id="btn-export" title="Download a readable copy of everything, for safekeeping">Download backup</button>
+          <button type="button" class="ghost" id="btn-import" title="Replace the shared data with a backup file">Restore backup</button>
+          <button type="button" class="ghost" id="btn-pw">Change access code</button>
+          <button type="button" id="btn-lock">Lock</button>
+        </span>
+        <input type="file" id="import-file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Sections" hidden>
+      <a href="#home" data-view="home">Home<span class="n" id="n-home"></span></a>
+      <a href="#tests" data-view="tests">Monthly tests<span class="n" id="n-tests"></span></a>
+      <a href="#employees" data-view="employees">Employees<span class="n" id="n-emp"></span></a>
+      <a href="#trainings" data-view="trainings">Trainings<span class="n" id="n-tr"></span></a>
+    </nav>
+  </header>
+
+  <section class="gate" id="gate"><div class="gate-card" id="gate-card"><p>Loading…</p></div></section>
+  <main id="app" hidden>
+    <div id="banner" class="banner" hidden></div>
+
+    <!-- HOME -->
+    <div id="v-home" data-v hidden style="display:grid;gap:22px">
+      <section class="intro" id="intro" hidden>
+        <div class="row" style="justify-content:space-between;align-items:baseline">
+          <h2>How this tracker works</h2>
+          <button class="ghost" data-act="hide-intro">Hide this</button>
+        </div>
+        <div class="steps">
+          <div class="step"><span class="k">STEP 1 · MONTHLY TESTS</span><b>Record each month's test</b><p>Add the test, its topics and tables, then the trainings and employees on each table. Everyone starts as passed. Click a box only when someone failed a training, or when it doesn't apply to them.</p><div><button data-act="go" data-view="tests">Go to Monthly tests</button></div></div>
+          <div class="step"><span class="k">STEP 2 · TRAININGS</span><b>Set how often trainings repeat</b><p>For each training, set how often it must be re-completed and enter the date each employee last completed it. Employees tested on a training are added to it automatically.</p><div><button data-act="go" data-view="trainings">Go to Trainings</button></div></div>
+          <div class="step"><span class="k">STEP 3 · CHECK</span><b>See who isn't cleared</b><p>This page lists anyone overdue and anyone coming due in the next 30 days. To check one person before a job, open them on the Employees tab.</p><div><button data-act="go" data-view="employees">Go to Employees</button></div></div>
+        </div>
+      </section>
+      <div class="kpis" id="home-kpis"></div>
+      <div class="two" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+        <section class="panel">
+          <h2>Not cleared: overdue</h2>
+          <p class="sub">These employees are past due on a recurring training and shouldn't do jobs that need it until they re-complete it.</p>
+          <div id="home-over"></div>
+        </section>
+        <section class="panel">
+          <h2>Due in the next 30 days</h2>
+          <p class="sub">Schedule these before they become overdue.</p>
+          <div id="home-soon"></div>
+        </section>
+      </div>
+      <div class="two">
+        <section class="panel">
+          <h2>Latest monthly test</h2>
+          <div id="home-test"></div>
+        </section>
+        <section class="panel">
+          <h2>Pass rate by month</h2>
+          <p class="sub">Share of employees checked who passed every table they were on.</p>
+          <div class="chart" id="home-chart"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- MONTHLY TESTS -->
+    <div id="v-tests" data-v hidden>
+      <div class="testlayout">
+        <div style="display:grid;gap:14px">
+          <section class="panel">
+            <h2>New monthly test</h2>
+            <form id="f-test" class="row">
+              <label class="f" for="nt-name" style="flex:1 1 100%">Test name<input type="text" id="nt-name" required placeholder="e.g. Month, Test"></label>
+              <label class="f" for="nt-date">Test date<input type="date" id="nt-date" required></label>
+              <label for="nt-copy" style="flex:1 1 100%;display:flex;gap:8px;align-items:flex-start;font-size:.85rem;color:var(--muted)"><input type="checkbox" id="nt-copy" checked> Start from last test's topics, tables, trainings and employees</label>
+              <button class="primary" type="submit">Add test</button>
+            </form>
+          </section>
+          <div class="tlist" id="tests-list"></div>
+        </div>
+        <section class="panel" id="test-detail"></section>
+      </div>
+    </div>
+
+    <!-- EMPLOYEES -->
+    <div id="v-employees" data-v hidden style="display:grid;gap:22px">
+      <div id="emp-list-view" style="display:grid;gap:22px">
+        <section class="panel" id="dup-panel" hidden>
+          <h2>Possible duplicates</h2>
+          <p class="sub">These names look like the same person entered two ways. Merging combines their test results and training dates under the name you keep.</p>
+          <div id="dup-list"></div>
+        </section>
+        <section class="panel">
+          <div class="row" style="justify-content:space-between;align-items:flex-end">
+            <div><h2>Employees</h2><p class="sub" style="margin:0">Click a name to see every training they need, when it's due, and their test history.</p></div>
+            <label class="f search" for="emp-q">Find an employee<input type="text" id="emp-q" placeholder="Type a name" autocomplete="off"></label>
+          </div>
+          <div id="emp-table" style="margin-top:14px"></div>
+          <div class="block">
+            <form id="f-emp" class="row">
+              <label class="f" for="emp-name">Add an employee<input type="text" id="emp-name" required placeholder="Full name"></label>
+              <label class="f" for="emp-role">Team or role (optional)<input type="text" id="emp-role" placeholder="e.g. Ramp, 2nd shift"></label>
+              <button type="submit">Add employee</button>
+            </form>
+          </div>
+        </section>
+      </div>
+      <section class="panel" id="emp-page" hidden></section>
+    </div>
+
+    <!-- TRAININGS -->
+    <div id="v-trainings" data-v hidden style="display:grid;gap:22px">
+      <section class="panel" id="tr-list-view">
+        <div class="row" style="justify-content:space-between;align-items:flex-end">
+          <div><h2>Trainings</h2><p class="sub" style="margin:0">Set how often each training must be re-completed. Click a training to enter the dates employees last completed it.</p></div>
+          <label class="f" for="tr-sort" style="flex:0 1 240px">Sort by<select id="tr-sort">
+            <option value="name-az">Name (A–Z)</option>
+            <option value="name-za">Name (Z–A)</option>
+            <option value="over">Most overdue first</option>
+            <option value="pct-low">Test % (lowest first)</option>
+            <option value="pct-high">Test % (highest first)</option>
+          </select></label>
+        </div>
+        <div id="tr-table" style="margin-top:14px"></div>
+        <div class="block">
+          <form id="f-tr" class="row">
+            <label class="f" for="tr-name">Add a training<input type="text" id="tr-name" required placeholder="Training code or name"></label>
+            <label class="f" for="tr-notes">Description (optional)<input type="text" id="tr-notes" placeholder="Full title, who it applies to…"></label>
+            <button type="submit">Add training</button>
+          </form>
+        </div>
+      </section>
+      <section class="panel" id="tr-page" hidden></section>
+    </div>
+  </main>
+</div>
+<datalist id="dl-tr"></datalist>
+<datalist id="dl-emp"></datalist>
+<div id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
+<script>
+const S={view:'home',sel:null,openG:null,emp:null,tr:null,armed:null,edit:null,trSort:'name-az',pendingImport:null,noStore:false,oldData:null,notes:[]};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now=new Date();
+const pad=n=>String(n).padStart(2,'0');
+const TODAY=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+const SOON_DAYS=30;
+const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmtD=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return d||'';const[y,m,da]=d.split('-');return MN[+m-1]+' '+(+da)+', '+y};
+const fmtM=m=>{if(!/^\d{4}-\d{2}/.test(m||''))return m||'';return MN[+m.slice(5,7)-1]+' '+m.slice(0,4)};
+const validDate=d=>/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d);
+const splitList=s=>s.split(/[\n,;\t]+/).map(x=>x.trim()).filter(Boolean);
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+const byName=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+$('today').textContent='Today '+TODAY;
+
+/* ---------- data store (kept in memory; saved encrypted to Supabase) ---------- */
+const KEY='training-tracker-data', OLD_KEYS=['training-compliance-tracker-v1','training-compliance-tracker-seed-2026-09'], INTRO_KEY='training-tracker-intro-hidden';
+let DATA={trainings:{},employees:{},tests:{},completions:{},notDupes:{}};
+const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const copy=v=>JSON.parse(JSON.stringify(v));
+function clean(d){const o=k=>d&&d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k])?d[k]:{};return {trainings:o('trainings'),employees:o('employees'),tests:o('tests'),completions:o('completions'),notDupes:o('notDupes')}}
+/* Bring data saved by earlier versions of this file up to date. Safe to run more than once. */
+function migrate(){
+  Object.values(DATA.tests).forEach(t=>{
+    if(!t.date)t.date=(t.month||TODAY.slice(0,7))+'-01';
+    if(!Array.isArray(t.topics)){
+      const results={};
+      Object.entries(t.results||{}).forEach(([eid,r])=>{const miss={};
+        if(r.result==='fail')(t.trainingIds||[]).forEach(id=>{if(!(r.done||{})[id])miss[id]=true});
+        results[eid]={result:r.result,missing:miss}});
+      t.topics=[{id:newId('tp'),name:'General',groups:[{id:newId('g'),name:'All employees',trainingIds:t.trainingIds||[],results}]}];
+      delete t.trainingIds;delete t.results;delete t.month;
+    }
+    t.topics.forEach(tp=>{tp.groups=tp.groups||[];tp.groups.forEach(g=>{g.trainingIds=g.trainingIds||[];g.results=g.results||{};
+      Object.values(g.results).forEach(r=>{r.missing=r.missing||{};r.na=r.na||{};
+        Object.keys(r.na).forEach(k=>delete r.missing[k]);
+        if('result' in r){ if(r.result==='pass')r.missing={}; else if(r.result==='fail'&&!Object.keys(r.missing).length)r.forceFail=true; delete r.result }
+      })})});
+  });
+}
+/* Data lives in memory while the page is open and is saved, encrypted, to Supabase. Nothing readable is kept in this browser. */
+function persist(){queueSave()}
+function commit(){persist();render()}
+function toast(msg,ms=3200){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,ms)}
+function flushNotes(base){const n=S.notes;S.notes=[];
+  if(n.length)toast((base?base+'. ':'')+'Matched '+n.map(([a,b])=>`"${a}" to ${b}`).join(', ')+' (same first and last name).',6000);
+  else if(base)toast(base)}
+
+/* ---------- names: match people entered slightly differently ---------- */
+const SUFFIX=new Set(['jr','sr','ii','iii','iv']);
+const toks=n=>String(n).toLowerCase().replace(/[.'’`]/g,'').replace(/[-_]/g,' ').split(/\s+/).filter(x=>x&&!SUFFIX.has(x));
+const nkey=n=>toks(n).join(' ');
+const firstLast=n=>{const t=toks(n);return t.length>=2?t[0]+'|'+t[t.length-1]:null};
+function findEmployee(name){
+  const k=nkey(name),E=Object.entries(DATA.employees);
+  const ex=E.find(([,e])=>nkey(e.name)===k);if(ex)return {id:ex[0],how:'exact'};
+  const fl=firstLast(name);if(!fl)return null;
+  const m=E.filter(([,e])=>firstLast(e.name)===fl);
+  return m.length===1?{id:m[0][0],how:'middle'}:null;
+}
+function addEmployee(name,role=''){
+  const f=findEmployee(name);
+  if(f){if(f.how==='middle')S.notes.push([name,DATA.employees[f.id].name]);if(role&&!DATA.employees[f.id].role)DATA.employees[f.id].role=role;return f.id}
+  const id=newId('e');DATA.employees[id]={name:name.replace(/\s+/g,' ').trim(),role,created:Date.now()};return id;
+}
+function addTraining(name,notes=''){
+  const k=name.trim().toLowerCase().replace(/\s+/g,' ');const ex=Object.entries(DATA.trainings).find(([,t])=>t.name.toLowerCase().replace(/\s+/g,' ')===k);if(ex)return ex[0];
+  const id=newId('tr');DATA.trainings[id]={name:name.trim(),notes,created:Date.now()};return id;
+}
+function lev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(!m||!n)return m||n;let p=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+function dupReason(a,b){
+  const A=toks(a),B=toks(b);if(!A.length||!B.length)return null;
+  const ka=A.join(' '),kb=B.join(' ');if(ka===kb)return 'Same name';
+  if([...A].sort().join(' ')===[...B].sort().join(' '))return 'Same name in a different order';
+  if(A.length>=2&&B.length>=2){
+    const fa=A[0],fb=B[0],la=A[A.length-1],lb=B[B.length-1];
+    if(fa===fb&&la===lb)return 'Middle name differs';
+    if(la===lb&&(fa.startsWith(fb)||fb.startsWith(fa)))return 'First name shortened or an initial';
+    if(la===lb&&lev(fa,fb)<=2&&Math.max(fa.length,fb.length)>=4)return 'First name spelled differently';
+    if(fa===fb&&lev(la,lb)<=2&&Math.max(la.length,lb.length)>=4)return 'Last name spelled differently';
+  }
+  if(lev(ka,kb)<=2&&Math.max(ka.length,kb.length)>=6)return 'Spelled almost the same';
+  return null;
+}
+function findDupes(){
+  const E=Object.entries(DATA.employees).sort((a,b)=>byName(a[1].name,b[1].name)),out=[];
+  for(let i=0;i<E.length;i++)for(let j=i+1;j<E.length;j++){
+    const key=[E[i][0],E[j][0]].sort().join('|');if(DATA.notDupes[key])continue;
+    const why=dupReason(E[i][1].name,E[j][1].name);if(why)out.push({a:E[i][0],b:E[j][0],why,key});
+  }
+  return out;
+}
+function mergeEmp(keep,drop){
+  Object.values(DATA.tests).forEach(t=>(t.topics||[]).forEach(tp=>(tp.groups||[]).forEach(g=>{
+    const r=g.results||{};if(!r[drop])return;
+    if(!r[keep])r[keep]=r[drop];
+    else{const a=r[keep],b=r[drop];a.missing={...b.missing,...a.missing};a.na={...b.na,...a.na};Object.keys(a.missing).forEach(k=>delete a.na[k]);if(b.forceFail)a.forceFail=true}
+    delete r[drop];
+  })));
+  const ck=DATA.completions[keep]||{},cd=DATA.completions[drop]||{};
+  Object.entries(cd).forEach(([tid,c])=>{const k=ck[tid];
+    if(!k)ck[tid]=c;else{if((c.date||'')>(k.date||''))k.date=c.date;if(!c.off)delete k.off}});
+  if(Object.keys(ck).length)DATA.completions[keep]=ck;delete DATA.completions[drop];
+  const K=DATA.employees[keep],D=DATA.employees[drop];if(K&&D&&!K.role&&D.role)K.role=D.role;
+  delete DATA.employees[drop];
+  Object.keys(DATA.notDupes).forEach(k=>{if(k.split('|').includes(drop))delete DATA.notDupes[k]});
+  if(S.emp===drop)S.emp=keep;
+}
+
+/* ---------- tests: lookups ---------- */
+const TR=id=>DATA.trainings[id], EMP=id=>DATA.employees[id];
+const trName=id=>(TR(id)||{}).name||'Removed training';
+const testName=t=>t.name||('Test · '+fmtD(t.date));
+const testList=()=>Object.entries(DATA.tests).map(([id,t])=>({id,t})).sort((a,b)=>(b.t.date||'').localeCompare(a.t.date||'')||(b.t.created||0)-(a.t.created||0));
+const isPlanned=t=>(t.date||'')>TODAY;
+const groupsOf=t=>(t.topics||[]).flatMap(tp=>(tp.groups||[]).map(g=>({tp,g})));
+const gTr=g=>(g.trainingIds||[]).filter(TR);
+const gEmps=g=>Object.keys(g.results||{}).filter(EMP);
+const testEmps=t=>[...new Set(groupsOf(t).flatMap(({g})=>gEmps(g)))];
+const cellState=(g,eid,tid)=>{const r=(g.results||{})[eid]||{};return (r.na||{})[tid]?'na':(r.missing||{})[tid]?'fail':'ok'};
+function gOutcome(g,eid){
+  const r=(g.results||{})[eid];if(!r)return null;
+  const missing=gTr(g).filter(id=>cellState(g,eid,id)==='fail');
+  return {pass:!missing.length&&!r.forceFail,missing,forceFail:!!r.forceFail&&!missing.length};
+}
+function personTest(t,eid){
+  let any=false,pass=true;const miss=new Set();
+  groupsOf(t).forEach(({g})=>{const o=gOutcome(g,eid);if(!o)return;any=true;if(!o.pass){pass=false;o.missing.forEach(m=>miss.add(m))}});
+  return any?{pass,missing:[...miss]}:null;
+}
+function testStats(t){const emps=testEmps(t);let passed=0;emps.forEach(e=>{if(personTest(t,e).pass)passed++});return {tested:emps.length,passed}}
+function gStats(g){let p=0,f=0;gEmps(g).forEach(e=>{gOutcome(g,e).pass?p++:f++});return {p,f}}
+function testPill(t){const s=testStats(t);return isPlanned(t)?'<span class="pill plan">Planned</span>':s.tested?(s.passed===s.tested?'<span class="pill pass">All passed</span>':`<span class="pill fail">${s.tested-s.passed} failed</span>`):'<span class="pill idle">Empty</span>'}
+
+/* ---------- recurrences ---------- */
+const UNITS=['days','weeks','months','years'];
+function addInterval(d,n,unit){
+  const [y,m,da]=d.split('-').map(Number);
+  if(unit==='days'||unit==='weeks'){const x=new Date(Date.UTC(y,m-1,da+n*(unit==='weeks'?7:1)));return x.toISOString().slice(0,10)}
+  const tm=m-1+(unit==='years'?n*12:n),ty=y+Math.floor(tm/12),mm=((tm%12)+12)%12,last=new Date(Date.UTC(ty,mm+1,0)).getUTCDate();
+  return ty+'-'+pad(mm+1)+'-'+pad(Math.min(da,last));
+}
+const dayNum=d=>{const [y,m,da]=d.split('-').map(Number);return Date.UTC(y,m-1,da)/864e5};
+const everyText=t=>t&&t.every?`Every ${t.every} ${t.every==1?(t.unit||'months').replace(/s$/,''):(t.unit||'months')}`:'';
+const dueFrom=(tid,date)=>{const t=TR(tid);return t&&t.every&&date?addInterval(date,+t.every,t.unit||'months'):null};
+/* Who needs which training: anyone added by hand, plus anyone checked on it in a monthly test (unless marked N/A there). */
+let IDX={need:{}};
+function buildIdx(){
+  const need={};
+  const put=(eid,tid,src)=>{if(!EMP(eid)||!TR(tid))return;const c=(DATA.completions[eid]||{})[tid];if(c&&c.off)return;need[eid]=need[eid]||{};need[eid][tid]=need[eid][tid]||{test:false,hand:false};need[eid][tid][src]=true};
+  testList().forEach(({t})=>groupsOf(t).forEach(({g})=>gEmps(g).forEach(eid=>gTr(g).forEach(tid=>{if(cellState(g,eid,tid)!=='na')put(eid,tid,'test')}))));
+  Object.entries(DATA.completions).forEach(([eid,c])=>Object.keys(c).forEach(tid=>put(eid,tid,'hand')));
+  IDX={need};
+}
+function recState(eid,tid){
+  const t=TR(tid);if(!t)return null;const c=(DATA.completions[eid]||{})[tid]||{};
+  if(!t.every)return {k:'noint',last:c.date||''};
+  if(!c.date)return {k:'nodate'};
+  const due=dueFrom(tid,c.date),days=dayNum(due)-dayNum(TODAY);
+  return {k:days<0?'over':days<=SOON_DAYS?'soon':'ok',last:c.date,due,days};
+}
+function recPill(st){
+  if(!st)return '';
+  if(st.k==='over')return `<span class="pill fail">Overdue ${plural(-st.days,'day')}</span>`;
+  if(st.k==='soon')return `<span class="pill plan">${st.days===0?'Due today':'Due in '+plural(st.days,'day')}</span>`;
+  if(st.k==='ok')return '<span class="pill pass">Current</span>';
+  if(st.k==='nodate')return '<span class="pill idle">Needs a date</span>';
+  return '<span class="pill idle">Repeat not set</span>';
+}
+const needsOf=eid=>Object.keys(IDX.need[eid]||{});
+const peopleFor=tid=>Object.keys(IDX.need).filter(eid=>(IDX.need[eid]||{})[tid]);
+function empStatus(eid){
+  const sts=needsOf(eid).map(tid=>recState(eid,tid));
+  if(sts.some(s=>s.k==='over'))return {k:'over',pill:'<span class="pill fail">Not cleared</span>'};
+  if(sts.some(s=>s.k==='soon'))return {k:'soon',pill:'<span class="pill plan">Due soon</span>'};
+  if(sts.some(s=>s.k==='nodate'))return {k:'nodate',pill:'<span class="pill idle">Needs dates</span>'};
+  if(sts.some(s=>s.k==='ok'))return {k:'ok',pill:'<span class="pill pass">Cleared</span>'};
+  return {k:'none',pill:'<span class="muted">—</span>'};
+}
+function allRec(){const out=[];Object.keys(IDX.need).forEach(eid=>needsOf(eid).forEach(tid=>{const st=recState(eid,tid);if(st)out.push({eid,tid,st})}));return out}
+/* Was this person already overdue on a training on the day of the test? Only knowable when their last completion is on or before the test date. */
+function overdueAtTest(t,eid,tid){
+  const c=(DATA.completions[eid]||{})[tid];if(!c||!c.date||c.date>t.date)return false;
+  const due=dueFrom(tid,c.date);return !!due&&due<t.date;
+}
+
+/* ---------- small renderers ---------- */
+const empLink=eid=>`<button class="lnk" data-act="go-emp" data-id="${eid}">${esc((EMP(eid)||{}).name||'Removed employee')}</button>`;
+const trLink=tid=>`<button class="lnk code" data-act="go-tr" data-id="${tid}">${esc(trName(tid))}</button>`;
+const testLink=id=>`<button class="lnk" data-act="go-test" data-id="${id}">${esc(testName(DATA.tests[id]))}</button>`;
+const roleLine=eid=>{const r=(EMP(eid)||{}).role;return r?`<div class="muted" style="font-size:.82rem">${esc(r)}</div>`:''};
+const empty=(t,b)=>`<div class="empty"><b>${t}</b>${b}</div>`;
+function intervalInputs(tid){const t=TR(tid);
+  return `<div class="rc-int"><input type="number" min="1" step="1" id="rc-every-${tid}" data-act="rc-every" data-tr="${tid}" value="${esc(t.every||'')}" placeholder="—" aria-label="How often ${esc(t.name)} repeats">
+    <select id="rc-unit-${tid}" data-act="rc-unit" data-tr="${tid}" aria-label="Unit for ${esc(t.name)}">${UNITS.map(u=>`<option value="${u}" ${(t.unit||'months')===u?'selected':''}>${u}</option>`).join('')}</select></div>`}
+const dateInput=(eid,tid)=>{const c=(DATA.completions[eid]||{})[tid]||{};return `<input type="date" class="rcdate" id="d-${eid}-${tid}" data-act="rc-date" data-emp="${eid}" data-tr="${tid}" value="${esc(c.date||'')}" aria-label="Date ${esc((EMP(eid)||{}).name)} last completed ${esc(trName(tid))}">`};
+const srcText=(eid,tid)=>{const n=(IDX.need[eid]||{})[tid]||{};return n.test?'From monthly tests':'Added by hand'};
+
+/* ---------- views ---------- */
+function render(){
+  buildIdx();
+  document.querySelectorAll('[data-v]').forEach(v=>v.hidden=v.id!=='v-'+S.view);
+  document.querySelectorAll('nav.tabs a').forEach(a=>a.setAttribute('aria-current',a.dataset.view===S.view?'page':'false'));
+  const overPeople=new Set(allRec().filter(x=>x.st.k==='over').map(x=>x.eid)).size;
+  $('n-home').textContent=overPeople?overPeople+' overdue':'';
+  $('n-tests').textContent=Object.keys(DATA.tests).length||'';
+  $('n-emp').textContent=Object.keys(DATA.employees).length||'';
+  $('n-tr').textContent=Object.keys(DATA.trainings).length||'';
+  $('dl-tr').innerHTML=Object.values(DATA.trainings).map(t=>`<option value="${esc(t.name)}">`).join('');
+  $('dl-emp').innerHTML=Object.values(DATA.employees).map(e=>`<option value="${esc(e.name)}">`).join('');
+  renderBanner();
+  if(S.view==='home')renderHome();
+  if(S.view==='tests')renderTests();
+  if(S.view==='employees')renderEmployees();
+  if(S.view==='trainings')renderTrainings();
+}
+function renderBanner(){
+  const b=$('banner');
+  if(S.pwChange){b.hidden=false;b.innerHTML=`<form id="pw-form" class="row" style="align-items:flex-end"><span style="flex:1 1 100%">Choose a new access code. Everyone else will be asked for the new one the next time their tracker updates. Tell them the new code yourself; it can't be recovered if lost.</span>
+      <label class="f" for="pw-new">New access code<input type="password" id="pw-new" autocomplete="new-password" minlength="10" required></label>
+      <label class="f" for="pw-new2">Type it again<input type="password" id="pw-new2" autocomplete="new-password" minlength="10" required></label>
+      <button class="primary" type="submit">Change code</button><button type="button" data-act="pw-cancel">Cancel</button></form>`}
+  else if(S.pendingImport){const p=S.pendingImport;b.hidden=false;b.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center"><span>Replace everything in the shared tracker, for everyone, with <b>${esc(p.file)}</b>? It has ${plural(Object.keys(p.data.tests).length,'test')}, ${plural(Object.keys(p.data.trainings).length,'training')} and ${plural(Object.keys(p.data.employees).length,'employee')}.</span><span class="row" style="gap:8px"><button class="primary" data-act="import-yes">Replace data</button><button data-act="import-no">Cancel</button></span></div>`}
+  else if(S.localCopy){b.hidden=false;b.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center"><span>This browser still has an unencrypted copy of tracker data from before the switch to shared data. Once you've checked that everything came over, delete it.</span><span class="row" style="gap:8px"><button class="danger armed" data-act="local-delete">Delete it from this browser</button><button class="ghost" data-act="local-keep">Not now</button></span></div>`}
+  else b.hidden=true;
+}
+
+/* HOME */
+function renderHome(){
+  let hidden=false;try{hidden=!!localStorage.getItem(INTRO_KEY)}catch(_){}
+  $('intro').hidden=hidden&&!S.showIntro;
+  const rec=allRec(),over=rec.filter(x=>x.st.k==='over'),soon=rec.filter(x=>x.st.k==='soon'),nodate=rec.filter(x=>x.st.k==='nodate'),noint=new Set(rec.filter(x=>x.st.k==='noint').map(x=>x.tid));
+  const last=testList().find(({t})=>!isPlanned(t)&&testEmps(t).length);
+  const ls=last&&testStats(last.t);
+  $('home-kpis').innerHTML=`
+    <div class="kpi ${over.length?'alert':''}"><span class="eyebrow">Not cleared</span><b>${new Set(over.map(x=>x.eid)).size}</b><small>${over.length?plural(over.length,'overdue training'):'No one is overdue'}</small></div>
+    <div class="kpi ${soon.length?'warnk':''}"><span class="eyebrow">Due in 30 days</span><b>${new Set(soon.map(x=>x.eid)).size}</b><small>${soon.length?plural(soon.length,'training')+' coming due':'Nothing coming due'}</small></div>
+    <div class="kpi"><span class="eyebrow">Missing info</span><b>${nodate.length}</b><small>${nodate.length?plural(nodate.length,'completion date')+' to enter':'All dates entered'}${noint.size?` · ${plural(noint.size,'training')} without a repeat`:''}</small>${nodate.length||noint.size?`<div><button class="lnk" data-act="go" data-view="trainings">Fill these in</button></div>`:''}</div>
+    <div class="kpi"><span class="eyebrow">Latest test</span><b>${last?Math.round(ls.passed/ls.tested*100)+'%':'—'}</b><small>${last?esc(testName(last.t))+' · '+ls.passed+' of '+ls.tested+' passed':'No tests recorded yet'}</small></div>`;
+
+  const groupRows=(list,cols)=>{const by={};list.forEach(x=>{(by[x.eid]=by[x.eid]||[]).push(x)});
+    return Object.entries(by).map(([eid,xs])=>({eid,xs:xs.sort((a,b)=>a.st.due.localeCompare(b.st.due))})).sort((a,b)=>a.xs[0].st.due.localeCompare(b.xs[0].st.due))};
+  const tbl=(rows,kind)=>`<div class="scroll"><table><thead><tr><th>Employee</th><th>Training</th><th>${kind==='over'?'Was due':'Due'}</th><th></th></tr></thead><tbody>
+    ${rows.map(({eid,xs})=>xs.map((x,i)=>`<tr>${i===0?`<td rowspan="${xs.length}" style="vertical-align:top"><b>${empLink(eid)}</b>${roleLine(eid)}</td>`:''}<td>${trLink(x.tid)}</td><td class="mono">${esc(fmtD(x.st.due))}</td><td>${recPill(x.st)}</td></tr>`).join('')).join('')}
+  </tbody></table></div>`;
+  const anyRepeat=Object.values(DATA.trainings).some(t=>t.every);
+  $('home-over').innerHTML=over.length?tbl(groupRows(over),'over'):empty('No one is overdue',anyRepeat?'Everyone with a completion date entered is current.':'Set how often trainings repeat on the Trainings tab to start tracking this.');
+  $('home-soon').innerHTML=soon.length?tbl(groupRows(soon),'soon'):empty('Nothing due in the next 30 days',anyRepeat?'Check back as dates approach.':'Due dates appear once trainings have a repeat and a completion date.');
+
+  if(!last)$('home-test').innerHTML=empty('No tests recorded yet','Add this month\'s test on the Monthly tests tab.')+'<div style="margin-top:12px"><button class="primary" data-act="go" data-view="tests">Record a test</button></div>';
+  else{const t=last.t,fails=[];
+    groupsOf(t).forEach(({tp,g})=>gEmps(g).forEach(eid=>{const o=gOutcome(g,eid);if(!o.pass)fails.push({eid,tp,g,o})}));
+    $('home-test').innerHTML=`<p class="sub" style="margin-bottom:10px">${testLink(last.id)} · ${esc(fmtD(t.date))} · <b>${ls.tested}</b> checked, <b>${ls.passed}</b> passed, <b>${ls.tested-ls.passed}</b> failed</p>
+      ${fails.length?`<div class="scroll"><table><thead><tr><th>Failed</th><th>Table</th><th>Missing</th></tr></thead><tbody>${fails.map(f=>`<tr><td>${empLink(f.eid)}</td><td style="font-size:.85rem">${esc(f.tp.name)} › ${esc(f.g.name)}</td><td class="missing">${f.o.missing.map(trLink).join(', ')||'Marked failed'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Everyone passed</b>No one was missing a required training.</div>'}`;
+  }
+
+  const by={};testList().forEach(({t})=>{if(isPlanned(t))return;const s=testStats(t);if(!s.tested)return;const m=(t.date||'').slice(0,7);by[m]=by[m]||{p:0,n:0};by[m].p+=s.passed;by[m].n+=s.tested});
+  const months=Object.keys(by).sort().slice(-12);
+  if(!months.length){$('home-chart').innerHTML=empty('No results yet','The chart fills in as you record monthly tests.');return}
+  const W=560,H=210,pl=34,pb=26,pt=16,step=(W-pl-10)/months.length,bw=Math.min(46,step*0.6),y=v=>pt+(H-pt-pb)*(1-v/100);
+  let g='';[0,50,100].forEach(v=>{g+=`<line x1="${pl}" x2="${W-6}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-dasharray="${v?'3 4':''}"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end">${v}%</text>`});
+  months.forEach((m,i)=>{const v=by[m].p/by[m].n*100,x=pl+step*i+(step-bw)/2,col=v>=90?'var(--pass)':v>=70?'var(--plan)':'var(--fail)';
+    g+=`<rect x="${x}" y="${y(v)}" width="${bw}" height="${Math.max(0,y(0)-y(v))}" rx="3" fill="${col}"><title>${fmtM(m)}: ${by[m].p} of ${by[m].n} passed</title></rect><text class="lbl" x="${x+bw/2}" y="${y(v)-5}" text-anchor="middle">${Math.round(v)}%</text><text x="${x+bw/2}" y="${H-8}" text-anchor="middle">${MN[+m.slice(5)-1]} ${m.slice(2,4)}</text>`});
+  $('home-chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pass rate by month">${g}</svg>`;
+}
+
+/* MONTHLY TESTS */
+function renderTests(){
+  const list=testList();
+  if(S.sel&&!DATA.tests[S.sel])S.sel=null;
+  if(!S.sel&&list.length)S.sel=(list.find(({t})=>!isPlanned(t))||list[list.length-1]).id;
+  let html='',yr='';
+  list.forEach(({id,t})=>{const y=(t.date||'').slice(0,4);if(y!==yr){yr=y;html+=`<div class="yr">${esc(y)}</div>`}
+    const n=(t.topics||[]).length;
+    html+=`<button class="titem" data-act="sel-test" data-id="${id}" aria-current="${id===S.sel}"><span class="m">${esc(testName(t))}</span>${testPill(t)}<span class="s">${esc(fmtD(t.date))} · ${plural(n,'topic')} · ${plural(testEmps(t).length,'person')}</span></button>`.replace(/persons/,'people')});
+  $('tests-list').innerHTML=html||'<div class="empty"><b>No tests yet</b>Add this month\'s test above.</div>';
+  const t=DATA.tests[S.sel];
+  if(!t){$('test-detail').innerHTML=empty('Start with a test','Add a test on the left. Each test holds topics (sections of the test), and each topic holds tables of trainings and the employees checked on them.');return}
+  const allG=groupsOf(t).map(x=>x.g);
+  if(S.openG&&!allG.some(g=>g.id===S.openG))S.openG=null;
+  const s=testStats(t),A=k=>S.armed===k;
+  $('test-detail').innerHTML=`
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <span class="eyebrow">${isPlanned(t)?'Planned test':'Monthly test'}</span>
+      <button class="danger ${A('test:'+S.sel)?'armed':''}" data-act="del-test">${A('test:'+S.sel)?'Confirm delete':'Delete test'}</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="f" for="test-name" style="flex:2 1 240px">Test name<input type="text" id="test-name" data-act="test-name" value="${esc(t.name||'')}" placeholder="e.g. Month, Test"></label>
+      <label class="f" for="test-date" style="flex:1 1 150px">Test date<input type="date" id="test-date" data-act="test-date" value="${esc(t.date)}"></label>
+    </div>
+    <p class="sub" style="margin:10px 0 0">${isPlanned(t)?'Planned for a future date.':s.tested?`<b>${s.tested}</b> checked · <b>${s.passed}</b> passed · <b>${s.tested-s.passed}</b> failed. Someone who fails any table fails the test.`:'Add a topic below, then open a table to add its trainings and employees.'}</p>
+    ${(t.topics||[]).map(tp=>`
+      <div class="topic">
+        <div class="topic-head">
+          <label class="f" for="tp-name-${tp.id}" style="flex:1 1 260px">Topic<input type="text" id="tp-name-${tp.id}" data-act="tp-name" data-tp="${tp.id}" value="${esc(tp.name)}"></label>
+          <button class="ghost danger ${A('tp:'+tp.id)?'armed':''}" data-act="del-tp" data-tp="${tp.id}">${A('tp:'+tp.id)?'Confirm delete topic':'Delete topic'}</button>
+        </div>
+        ${(tp.groups||[]).map(g=>g.id===S.openG?renderGroup(t,tp,g):groupBar(tp,g)).join('')}
+        <div class="addrow">
+          <label class="f" for="new-g-${tp.id}" style="flex:1 1 260px">Add a table to ${esc(tp.name)}<input type="text" id="new-g-${tp.id}" placeholder="e.g. Table 2"></label>
+          <button data-act="add-g" data-tp="${tp.id}">Add table</button>
+        </div>
+      </div>`).join('')}
+    <div class="block">
+      <div class="row">
+        <label class="f" for="new-topic" style="flex:1 1 260px"><span class="eyebrow">Add a topic</span><input type="text" id="new-topic" placeholder="Topic name"></label>
+        <button class="primary" data-act="add-tp">Add topic</button>
+      </div>
+    </div>
+    <div class="block">
+      <label class="f" for="test-notes"><span class="eyebrow">Notes</span><textarea id="test-notes" data-act="notes" placeholder="Source of the test, who ran it, follow-ups…">${esc(t.notes||'')}</textarea></label>
+    </div>`;
+}
+function groupBar(tp,g){const st=gStats(g),n=gTr(g).length,p=gEmps(g).length;
+  return `<button class="gbar" data-act="open-g" data-g="${g.id}" aria-expanded="false"><span class="chev">▸</span><span class="gn">${esc(g.name)}</span>
+    <span class="gm">${plural(n,'training')} · ${p===1?'1 person':p+' people'}${p?' · ':''}${st.f?`<span class="pill fail">${st.f} failed</span>`:p?'<span class="pill pass">All passed</span>':''}</span></button>`}
+function renderGroup(t,tp,g){
+  const trs=gTr(g),emps=gEmps(g).sort((a,b)=>byName(EMP(a).name,EMP(b).name)),st=gStats(g),A=k=>S.armed===k,planned=isPlanned(t);
+  const D=`data-tp="${tp.id}" data-g="${g.id}"`;
+  return `<div class="group open">
+    <div class="group-head">
+      <label class="f" for="g-name-${g.id}" style="flex:1 1 260px">Table<input type="text" id="g-name-${g.id}" data-act="g-name" ${D} value="${esc(g.name)}"></label>
+      <span class="gstats"><b>${st.p}</b> passed · <b>${st.f}</b> failed</span>
+      <span class="row" style="gap:6px"><button class="ghost danger ${A('g:'+g.id)?'armed':''}" data-act="del-g" ${D}>${A('g:'+g.id)?'Confirm delete table':'Delete table'}</button><button data-act="close-g">Close table</button></span>
+    </div>
+    <div style="display:grid;gap:8px">
+      <span class="lbl-sm">Trainings on this table</span>
+      <div class="chips">${trs.map(id=>`<span class="chip mono">${esc(trName(id))}<button aria-label="Remove ${esc(trName(id))} from this table" data-act="g-rm-tr" ${D} data-tr="${id}">×</button></span>`).join('')||'<span class="muted">None yet. Add the trainings this table checks.</span>'}</div>
+      <div class="row"><label class="f" for="g-tr-${g.id}" style="flex:1 1 240px">Add trainings (separate several with commas)<input type="text" id="g-tr-${g.id}" list="dl-tr" placeholder="e.g. CODE1, CODE2, CODE3"></label><button data-act="g-add-tr" ${D}>Add</button></div>
+    </div>
+    ${emps.length?`<div class="scroll"><table class="gtable" style="min-width:${300+trs.length*64}px"><colgroup><col style="width:220px"><col style="width:90px">${'<col>'.repeat(trs.length)}<col style="width:40px"></colgroup>
+      <thead><tr><th>Employee</th><th>Result</th>${trs.map(id=>`<th class="code" title="${esc((TR(id)||{}).notes||'')}">${esc(trName(id))}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${emps.map(eid=>{const o=gOutcome(g,eid),flags=planned?[]:trs.filter(tid=>cellState(g,eid,tid)!=='na'&&overdueAtTest(t,eid,tid));
+        return `<tr><td>${empLink(eid)}${flags.length?`<div class="warn">⚠ Overdue at test date: ${flags.map(id=>esc(trName(id))).join(', ')}</div>`:''}${o.forceFail?`<div class="missing">Marked failed <button class="ghost" style="padding:0 4px;font-size:.8rem" data-act="clear-force" ${D} data-emp="${eid}">Clear</button></div>`:''}</td>
+          <td>${planned?'<span class="pill plan">Planned</span>':o.pass?'<span class="pill pass">Pass</span>':'<span class="pill fail">Fail</span>'}</td>
+          ${trs.map(tid=>{const c=cellState(g,eid,tid),lab={ok:'had it',fail:'failed',na:'not applicable'}[c],next={ok:'failed',fail:'not applicable',na:'had it'}[c];
+            return `<td class="c"><button class="cyc ${c}" data-act="cyc" ${D} data-emp="${eid}" data-tr="${tid}" aria-label="${esc(EMP(eid).name)}, ${esc(trName(tid))}: ${lab}. Click to mark ${next}." title="${lab}">${c==='ok'?'✓':c==='fail'?'✕':'N/A'}</button></td>`}).join('')}
+          <td><button class="ghost xbtn" data-act="g-rm-emp" ${D} data-emp="${eid}" aria-label="Remove ${esc(EMP(eid).name)} from this table" title="Remove from this table">×</button></td></tr>`}).join('')}
+    </tbody></table></div>
+    ${trs.length?`<div class="legend" style="margin-top:0"><span>Click a box to change it:</span><span><span class="cyc ok" style="display:inline-grid;place-items:center">✓</span> had it</span><span>→ <span class="cyc fail" style="display:inline-grid;place-items:center">✕</span> failed</span><span>→ <span class="cyc na" style="display:inline-grid;place-items:center">N/A</span> doesn't apply to them</span></div>`:''}`
+    :'<span class="muted">No employees on this table yet.</span>'}
+    <div class="row">
+      <label class="f" for="g-emp-${g.id}" style="flex:1 1 260px">Add employees (one per line, or separated by commas). They start as passed.<textarea id="g-emp-${g.id}" rows="2" style="min-height:44px" placeholder="First Last, First Last"></textarea></label>
+      <button data-act="g-add-emp" ${D}>Add</button>
+    </div>
+  </div>`;
+}
+
+/* EMPLOYEES */
+function renderEmployees(){
+  const onPage=S.emp&&EMP(S.emp);if(S.emp&&!onPage)S.emp=null;
+  $('emp-list-view').hidden=!!onPage;$('emp-page').hidden=!onPage;
+  if(onPage)return renderEmpPage(S.emp);
+  // duplicates
+  const d=findDupes();$('dup-panel').hidden=!d.length;
+  $('dup-list').innerHTML=d.map(x=>{const a=EMP(x.a),b=EMP(x.b),info=id=>{const n=testList().filter(({t})=>testEmps(t).includes(id)).length;return `${plural(n,'test')}`};
+    return `<div class="dup"><div><b>${esc(a.name)}</b> <span class="muted">(${info(x.a)})</span> and <b>${esc(b.name)}</b> <span class="muted">(${info(x.b)})</span><div class="why">${esc(x.why)}</div></div>
+      <div class="row" style="gap:6px"><button data-act="merge" data-keep="${x.a}" data-drop="${x.b}">Merge, keep "${esc(a.name)}"</button><button data-act="merge" data-keep="${x.b}" data-drop="${x.a}">Merge, keep "${esc(b.name)}"</button><button class="ghost" data-act="not-dupe" data-key="${x.key}">Not the same person</button></div></div>`}).join('');
+  // list
+  const q=nkey($('emp-q').value||'');
+  const ids=Object.keys(DATA.employees).filter(id=>!q||nkey(EMP(id).name).includes(q)||toks(EMP(id).name).some(w=>w.startsWith(q))).sort((a,b)=>byName(EMP(a).name,EMP(b).name));
+  if(!Object.keys(DATA.employees).length){$('emp-table').innerHTML=empty('No employees yet','Add people below, or add them to a table on a monthly test. They show up here automatically.');return}
+  if(!ids.length){$('emp-table').innerHTML=empty('No matches','No employee name contains "'+esc($('emp-q').value)+'".');return}
+  $('emp-table').innerHTML=`<div class="scroll"><table><thead><tr><th>Employee</th><th>Status</th><th>Overdue or due soon</th><th class="num">Tests</th><th>Latest test</th></tr></thead><tbody>
+    ${ids.map(eid=>{const s=empStatus(eid),attn=needsOf(eid).map(tid=>({tid,st:recState(eid,tid)})).filter(x=>x.st.k==='over'||x.st.k==='soon').sort((a,b)=>a.st.due.localeCompare(b.st.due));
+      const taken=testList().filter(({t})=>!isPlanned(t)&&personTest(t,eid)),last=taken[0];
+      return `<tr><td><b>${empLink(eid)}</b>${roleLine(eid)}</td><td>${s.pill}</td>
+        <td style="font-size:.88rem">${attn.map(x=>`${trLink(x.tid)} <span class="${x.st.k==='over'?'missing':'muted'}">${x.st.k==='over'?'overdue':'due '+esc(fmtD(x.st.due))}</span>`).join('<br>')||'<span class="muted">—</span>'}</td>
+        <td class="num">${taken.length}</td>
+        <td>${last?(personTest(last.t,eid).pass?'<span class="pill pass">Pass</span>':'<span class="pill fail">Fail</span>')+` <span class="muted" style="font-size:.85rem">${esc(testName(last.t))}</span>`:'<span class="muted">—</span>'}</td></tr>`}).join('')}
+  </tbody></table></div>`;
+}
+function renderEmpPage(eid){
+  const e=EMP(eid),s=empStatus(eid),A=k=>S.armed===k,editing=S.edit==='emp:'+eid;
+  const needs=needsOf(eid).map(tid=>({tid,st:recState(eid,tid)})).sort((a,b)=>{const o={over:0,soon:1,nodate:2,noint:3,ok:4};return o[a.st.k]-o[b.st.k]||(a.st.due||'').localeCompare(b.st.due||'')||byName(trName(a.tid),trName(b.tid))});
+  const hist=[];testList().forEach(({id,t})=>groupsOf(t).forEach(({tp,g})=>{const o=gOutcome(g,eid);if(!o)return;hist.push({id,t,tp,g,o,na:gTr(g).filter(tid=>cellState(g,eid,tid)==='na')})}));
+  $('emp-page').innerHTML=`
+    <button class="lnk back" data-act="back-emp">← All employees</button>
+    <div class="pagehead">
+      ${editing?`<div class="row" style="flex:1 1 400px"><label class="f" for="ed-emp-name">Name<input type="text" id="ed-emp-name" value="${esc(e.name)}"></label><label class="f" for="ed-emp-role">Team or role<input type="text" id="ed-emp-role" value="${esc(e.role||'')}"></label><button class="primary" data-act="save-emp" data-id="${eid}">Save</button><button data-act="cancel-edit">Cancel</button></div>`
+        :`<div><h2>${esc(e.name)}</h2>${e.role?`<div class="muted">${esc(e.role)}</div>`:''}<div style="margin-top:6px">${s.pill}</div></div>
+          <div class="row" style="gap:6px"><button data-act="edit-emp" data-id="${eid}">Edit name or role</button><button class="danger ${A('emp:'+eid)?'armed':''}" data-act="del-emp" data-id="${eid}">${A('emp:'+eid)?'Confirm delete':'Delete employee'}</button></div>`}
+    </div>
+    <div class="block">
+      <h2>Trainings ${esc(e.name.split(' ')[0])} needs</h2>
+      <p class="sub" style="margin:0">Enter the date they last completed each one. Trainings they were checked on in monthly tests are added automatically.</p>
+      ${needs.length?`<div class="scroll"><table><thead><tr><th>Training</th><th>Repeats</th><th>Last completed</th><th>Next due</th><th>Status</th><th></th></tr></thead><tbody>
+        ${needs.map(({tid,st})=>`<tr><td>${trLink(tid)}<div class="srcnote">${srcText(eid,tid)}</div></td><td style="font-size:.88rem">${esc(everyText(TR(tid)))||'<span class="muted">Not set</span>'}</td><td>${dateInput(eid,tid)}</td>
+          <td class="mono">${st.due?esc(fmtD(st.due)):'<span class="muted">—</span>'}</td><td>${recPill(st)}</td>
+          <td style="text-align:right"><button class="ghost xbtn" data-act="rc-off" data-emp="${eid}" data-tr="${tid}" title="This person doesn't need this training" aria-label="${esc(e.name)} doesn't need ${esc(trName(tid))}">×</button></td></tr>`).join('')}
+      </tbody></table></div>`:'<span class="muted">No trainings yet.</span>'}
+      <div class="row"><label class="f" for="emp-add-tr" style="flex:1 1 260px">Add trainings this person needs (separate several with commas)<input type="text" id="emp-add-tr" list="dl-tr" placeholder="e.g. CODE1, CODE2"></label><button data-act="emp-add-tr" data-emp="${eid}">Add</button></div>
+    </div>
+    <div class="block">
+      <h2>Test history</h2>
+      ${hist.length?`<div class="scroll"><table><thead><tr><th>Test</th><th>Date</th><th>Table</th><th>Result</th><th>Failed</th><th>N/A</th></tr></thead><tbody>
+        ${hist.map(h=>`<tr><td>${testLink(h.id)}</td><td class="mono">${esc(fmtD(h.t.date))}</td><td style="font-size:.88rem">${esc(h.tp.name)} › ${esc(h.g.name)}</td>
+          <td>${isPlanned(h.t)?'<span class="pill plan">Planned</span>':h.o.pass?'<span class="pill pass">Pass</span>':'<span class="pill fail">Fail</span>'}</td>
+          <td class="missing">${h.o.missing.map(trLink).join(', ')||'<span class="muted">—</span>'}</td><td style="font-size:.88rem">${h.na.map(id=>esc(trName(id))).join(', ')||'<span class="muted">—</span>'}</td></tr>`).join('')}
+      </tbody></table></div>`:'<span class="muted">Not on any monthly test yet.</span>'}
+    </div>`;
+}
+
+/* TRAININGS */
+function renderTrainings(){
+  const onPage=S.tr&&TR(S.tr);if(S.tr&&!onPage)S.tr=null;
+  $('tr-list-view').hidden=!!onPage;$('tr-page').hidden=!onPage;
+  if(onPage)return renderTrPage(S.tr);
+  $('tr-sort').value=S.trSort;
+  if(!Object.keys(DATA.trainings).length){$('tr-table').innerHTML=empty('No trainings yet','Add them below, or type them into a table on a monthly test. They show up here automatically.');return}
+  const rows=Object.keys(DATA.trainings).map(tid=>{const ppl=peopleFor(tid),sts=ppl.map(e=>recState(e,tid));
+    let have=0,n=0;ppl.forEach(eid=>{for(const {t} of testList()){if(isPlanned(t))continue;let f=false,ok=true;groupsOf(t).forEach(({g})=>{if(!gTr(g).includes(tid)||!g.results[eid]||cellState(g,eid,tid)==='na')return;f=true;if(cellState(g,eid,tid)==='fail')ok=false});if(f){n++;if(ok)have++;break}}});
+    return {tid,t:TR(tid),ppl:ppl.length,over:sts.filter(s=>s.k==='over').length,soon:sts.filter(s=>s.k==='soon').length,nodate:sts.filter(s=>s.k==='nodate').length,have,n,pct:n?have/n:null}});
+  const pctSort=dir=>(a,b)=>(a.pct===null)-(b.pct===null)||(a.pct===null?0:dir*(a.pct-b.pct))||byName(a.t.name,b.t.name);
+  const sorters={'name-az':(a,b)=>byName(a.t.name,b.t.name),'name-za':(a,b)=>byName(b.t.name,a.t.name),'over':(a,b)=>b.over-a.over||b.soon-a.soon||byName(a.t.name,b.t.name),'pct-low':pctSort(1),'pct-high':pctSort(-1)};
+  rows.sort(sorters[S.trSort]||sorters['name-az']);
+  $('tr-table').innerHTML=`<div class="scroll"><table><thead><tr><th>Training</th><th>Repeats every</th><th class="num">People</th><th>Due dates</th><th class="num">Test %</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td>${trLink(r.tid)}${r.t.notes?`<div class="muted" style="font-size:.82rem">${esc(r.t.notes)}</div>`:''}</td>
+      <td>${intervalInputs(r.tid)}</td><td class="num">${r.ppl||'<span class="muted">0</span>'}</td>
+      <td style="font-size:.85rem">${!r.t.every?'<span class="muted">Set a repeat to track</span>':[r.over?`<span class="pill fail">${r.over} overdue</span>`:'',r.soon?`<span class="pill plan">${r.soon} due soon</span>`:'',r.nodate?`<span class="pill idle">${r.nodate} need dates</span>`:''].filter(Boolean).join(' ')||(r.ppl?'<span class="pill pass">All current</span>':'<span class="muted">No one yet</span>')}</td>
+      <td class="num">${r.n?`${Math.round(r.pct*100)}% <span class="muted">(${r.have}/${r.n})</span>`:'<span class="muted">—</span>'}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function renderTrPage(tid){
+  const t=TR(tid),A=k=>S.armed===k,editing=S.edit==='tr:'+tid;
+  const ppl=peopleFor(tid).map(eid=>({eid,st:recState(eid,tid)})).sort((a,b)=>((a.st.due)||'9999').localeCompare(b.st.due||'9999')||byName(EMP(a.eid).name,EMP(b.eid).name));
+  /* Every test this training appeared on, newest first, with the topic and table and how people did on it. */
+  const seen=[];testList().forEach(({id,t:x})=>groupsOf(x).forEach(({tp,g})=>{if(!gTr(g).includes(tid))return;
+    let had=0,failed=0,na=0;gEmps(g).forEach(eid=>{const c=cellState(g,eid,tid);c==='fail'?failed++:c==='na'?na++:had++});
+    seen.push({id,t:x,tp,g,had,failed,na})}));
+  /* One line per month, topic and table, newest first. */
+  const seenLines=[];seen.forEach(s=>{const m=fmtM(s.t.date),k=m+'\u0000'+s.tp.name+'\u0000'+s.g.name;if(!seenLines.some(x=>x.k===k))seenLines.push({k,m,tp:s.tp.name,g:s.g.name})});
+  $('tr-page').innerHTML=`
+    <button class="lnk back" data-act="back-tr">← All trainings</button>
+    <div class="pagehead">
+      ${editing?`<div class="row" style="flex:1 1 400px"><label class="f" for="ed-tr-name">Training code or name<input type="text" id="ed-tr-name" value="${esc(t.name)}"></label><label class="f" for="ed-tr-notes">Description<input type="text" id="ed-tr-notes" value="${esc(t.notes||'')}"></label><button class="primary" data-act="save-tr" data-id="${tid}">Save</button><button data-act="cancel-edit">Cancel</button></div>`
+        :`<div><h2 class="code">${esc(t.name)}</h2>${t.notes?`<div class="muted">${esc(t.notes)}</div>`:''}${seenLines.length?`<div class="seenin"><span class="eyebrow">Seen in</span><ul>${seenLines.map(e=>`<li><span class="mono">${esc(e.m)}</span> · <b>${esc(e.tp)}</b> › <b>${esc(e.g)}</b></li>`).join('')}</ul></div>`:'<div class="srcnote" style="margin-top:4px">Not on any monthly test yet.</div>'}</div>
+          <div class="row" style="gap:6px"><button data-act="edit-tr" data-id="${tid}">Edit name or description</button><button class="danger ${A('tr:'+tid)?'armed':''}" data-act="del-tr" data-id="${tid}">${A('tr:'+tid)?'Confirm delete':'Delete training'}</button></div>`}
+    </div>
+    <div class="block">
+      <label class="f" style="flex:none;max-width:320px">Must be re-completed every${intervalInputs(tid)}</label>
+      ${!t.every?'<div class="banner">Set how often this training repeats to see due dates.</div>':''}
+    </div>
+    <div class="block">
+      <h2>Where it was tested</h2>
+      ${seen.length?`<div class="scroll"><table><thead><tr><th>Month</th><th>Test</th><th>Topic</th><th>Table</th><th class="num">Checked</th><th class="num">Failed</th><th class="num">N/A</th></tr></thead><tbody>
+        ${seen.map(s=>`<tr><td class="mono" style="white-space:nowrap">${esc(fmtM(s.t.date))}</td><td>${testLink(s.id)}${isPlanned(s.t)?' <span class="pill plan">Planned</span>':''}<div class="srcnote">${esc(fmtD(s.t.date))}</div></td>
+          <td>${esc(s.tp.name)}</td><td><button class="lnk" data-act="go-table" data-test="${s.id}" data-g="${s.g.id}">${esc(s.g.name)}</button></td>
+          <td class="num">${s.had+s.failed}</td><td class="num">${s.failed?`<span class="missing">${s.failed}</span>`:'0'}</td><td class="num">${s.na||'<span class="muted">0</span>'}</td></tr>`).join('')}
+      </tbody></table></div>`:'<span class="muted">Not on any monthly test yet.</span>'}
+    </div>
+    <div class="block">
+      <h2>Employees who need it</h2>
+      ${ppl.length?`<div class="scroll"><table><thead><tr><th>Employee</th><th>Last completed</th><th>Next due</th><th>Status</th><th></th></tr></thead><tbody>
+        ${ppl.map(({eid,st})=>`<tr><td><b>${empLink(eid)}</b><div class="srcnote">${srcText(eid,tid)}</div></td><td>${dateInput(eid,tid)}</td>
+          <td class="mono">${st.due?esc(fmtD(st.due)):'<span class="muted">—</span>'}</td><td>${recPill(st)}</td>
+          <td style="text-align:right"><button class="ghost xbtn" data-act="rc-off" data-emp="${eid}" data-tr="${tid}" title="This person doesn't need this training" aria-label="${esc(EMP(eid).name)} doesn't need ${esc(t.name)}">×</button></td></tr>`).join('')}
+      </tbody></table></div>`:'<span class="muted">No one yet. Employees checked on this training in a monthly test are added automatically.</span>'}
+      <div class="row"><label class="f" for="tr-add-emp" style="flex:1 1 260px">Add employees who need it (one per line, or separated by commas)<textarea id="tr-add-emp" rows="2" style="min-height:44px" placeholder="First Last, First Last"></textarea></label><button data-act="tr-add-emp" data-tr="${tid}">Add</button></div>
+    </div>`;
+}
+
+/* ---------- navigation ---------- */
+const VIEWS=['home','tests','employees','trainings'];
+function route(){const h=(location.hash||'').slice(1);S.view=VIEWS.includes(h)?h:'home';S.armed=null;S.edit=null;render();window.scrollTo(0,0)}
+window.addEventListener('hashchange',route);
+function go(view){if(location.hash==='#'+view){S.armed=null;S.edit=null;render();window.scrollTo(0,0)}else location.hash=view}
+document.querySelectorAll('nav.tabs a').forEach(a=>a.addEventListener('click',()=>{if(a.dataset.view==='employees')S.emp=null;if(a.dataset.view==='trainings')S.tr=null}));
+
+/* ---------- forms ---------- */
+$('f-test').addEventListener('submit',e=>{e.preventDefault();const name=$('nt-name').value.trim(),d=$('nt-date').value.trim();
+  if(!name){toast('Give the test a name.');return}
+  if(!validDate(d)){toast('Pick a test date.');return}
+  const prev=testList().find(({t})=>(t.topics||[]).length);let topics=[];
+  if($('nt-copy').checked&&prev)topics=prev.t.topics.map(tp=>({id:newId('tp'),name:tp.name,groups:(tp.groups||[]).map(g=>{const results={};gEmps(g).forEach(eid=>results[eid]={missing:{},na:copy((g.results[eid]||{}).na||{})});return {id:newId('g'),name:g.name,trainingIds:gTr(g),results}})}));
+  const id=newId('t');S.sel=id;S.openG=null;DATA.tests[id]={name,date:d,notes:'',created:Date.now(),topics};commit();
+  $('nt-name').value='';$('nt-date').value='';toast(topics.length?`Added ${name}, copied ${plural(topics.length,'topic')}`:'Added '+name);});
+$('f-tr').addEventListener('submit',e=>{e.preventDefault();const name=$('tr-name').value.trim();if(!name)return;
+  if(Object.values(DATA.trainings).some(t=>t.name.toLowerCase()===name.toLowerCase())){toast('That training is already listed.');return}
+  addTraining(name,$('tr-notes').value.trim());commit();['tr-name','tr-notes'].forEach(i=>$(i).value='');$('tr-name').focus();toast('Added '+name);});
+$('f-emp').addEventListener('submit',e=>{e.preventDefault();const name=$('emp-name').value.trim();if(!name)return;
+  const f=findEmployee(name);if(f&&f.how==='exact'){toast('That employee is already listed.');return}
+  addEmployee(name,$('emp-role').value.trim());commit();['emp-name','emp-role'].forEach(i=>$(i).value='');$('emp-name').focus();flushNotes(f?'':'Added '+name);});
+$('emp-q').addEventListener('input',()=>renderEmployees());
+$('tr-sort').addEventListener('change',e=>{S.trSort=e.target.value;try{localStorage.setItem('training-tracker-sort2',S.trSort)}catch(_){}renderTrainings()});
+try{const v=localStorage.getItem('training-tracker-sort2');if(v)S.trSort=v}catch(_){}
+$('btn-help').addEventListener('click',()=>{S.showIntro=true;try{localStorage.removeItem(INTRO_KEY)}catch(_){}go('home')});
+
+function delCatalog(col,id){
+  delete DATA[col][id];
+  if(col==='employees'){delete DATA.completions[id];Object.keys(DATA.notDupes).forEach(k=>{if(k.split('|').includes(id))delete DATA.notDupes[k]})}
+  if(col==='trainings')Object.values(DATA.completions).forEach(c=>delete c[id]);
+  Object.values(DATA.tests).forEach(t=>groupsOf(t).forEach(({g})=>{
+    if(col==='trainings'){g.trainingIds=(g.trainingIds||[]).filter(x=>x!==id);Object.values(g.results||{}).forEach(r=>{delete r.missing[id];delete r.na[id]})}
+    if(col==='employees')delete g.results[id];
+  }));
+  commit();
+}
+const compl=(eid,tid)=>{const c=DATA.completions[eid]=DATA.completions[eid]||{};return c[tid]=c[tid]||{date:''}};
+
+/* ---------- clicks ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,ds=b.dataset;
+  const armable={'del-test':'test:'+S.sel,'del-tr':'tr:'+ds.id,'del-emp':'emp:'+ds.id,'del-tp':'tp:'+ds.tp,'del-g':'g:'+ds.g};
+  if(armable[a]&&S.armed!==armable[a]){S.armed=armable[a];render();return}
+  S.armed=null;
+  switch(a){
+    case 'go':return go(ds.view);
+    case 'go-emp':S.emp=ds.id;S.edit=null;return go('employees');
+    case 'go-tr':S.tr=ds.id;S.edit=null;return go('trainings');
+    case 'go-test':S.sel=ds.id;S.openG=null;return go('tests');
+    case 'go-table':S.sel=ds.test;S.openG=ds.g;go('tests');setTimeout(()=>{const el=$('g-name-'+ds.g);el&&el.closest('.group').scrollIntoView({block:'start'})},80);return;
+    case 'back-emp':S.emp=null;S.edit=null;render();return window.scrollTo(0,0);
+    case 'back-tr':S.tr=null;S.edit=null;render();return window.scrollTo(0,0);
+    case 'hide-intro':S.showIntro=false;try{localStorage.setItem(INTRO_KEY,'1')}catch(_){}return render();
+    case 'import-yes':DATA=clean(S.pendingImport.data);migrate();S.pendingImport=null;S.sel=null;S.emp=null;S.tr=null;commit();return toast('Backup restored for everyone');
+    case 'import-no':S.pendingImport=null;return render();
+    case 'local-delete':[KEY,...OLD_KEYS].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});S.localCopy=false;render();return toast('Deleted the old copy from this browser');
+    case 'local-keep':S.localCopy=false;return render();
+    case 'pw-cancel':S.pwChange=false;return render();
+    case 'sel-test':S.sel=ds.id;S.openG=null;return render();
+    case 'open-g':S.openG=ds.g;render();{const el=$('g-name-'+ds.g);el&&el.closest('.group').scrollIntoView({block:'nearest'})}return;
+    case 'close-g':S.openG=null;return render();
+    case 'edit-tr':case 'edit-emp':S.edit=(a==='edit-tr'?'tr:':'emp:')+ds.id;render();{const f=$(a==='edit-tr'?'ed-tr-name':'ed-emp-name');f&&f.focus()}return;
+    case 'cancel-edit':S.edit=null;return render();
+    case 'save-tr':{const name=$('ed-tr-name').value.trim();if(!name)return toast('The training needs a name.');S.edit=null;Object.assign(DATA.trainings[ds.id],{name,notes:$('ed-tr-notes').value.trim()});commit();return toast('Saved')}
+    case 'save-emp':{const name=$('ed-emp-name').value.trim();if(!name)return toast('The employee needs a name.');S.edit=null;Object.assign(DATA.employees[ds.id],{name,role:$('ed-emp-role').value.trim()});commit();return toast('Saved')}
+    case 'del-tr':S.tr=null;delCatalog('trainings',ds.id);return toast('Training deleted');
+    case 'del-emp':S.emp=null;delCatalog('employees',ds.id);return toast('Employee deleted');
+    case 'del-test':delete DATA.tests[S.sel];S.sel=null;commit();return toast('Test deleted');
+    case 'merge':{const k=EMP(ds.keep).name;mergeEmp(ds.keep,ds.drop);commit();return toast('Merged into '+k)}
+    case 'not-dupe':DATA.notDupes[ds.key]=true;commit();return toast("Got it. They won't be suggested again.");
+    case 'rc-off':{compl(ds.emp,ds.tr).off=true;commit();return toast('Removed. Add it back any time.')}
+    case 'emp-add-tr':{const names=splitList($('emp-add-tr').value);if(!names.length)return toast('Type one or more trainings.');
+      names.forEach(n=>{const c=compl(ds.emp,addTraining(n));delete c.off});commit();return toast('Added '+plural(names.length,'training'))}
+    case 'tr-add-emp':{const names=splitList($('tr-add-emp').value);if(!names.length)return toast('Type one or more names.');
+      names.forEach(n=>{const c=compl(addEmployee(n),ds.tr);delete c.off});commit();return flushNotes('Added '+plural(names.length,'employee'))}
+  }
+  const t=DATA.tests[S.sel];if(!t)return;t.topics=t.topics||[];
+  if(a==='add-tp'){const name=$('new-topic').value.trim();if(!name)return toast('Type a topic name first.');
+    const g={id:newId('g'),name:'Table 1',trainingIds:[],results:{}};t.topics.push({id:newId('tp'),name,groups:[g]});S.openG=g.id;commit();const el=$('g-name-'+g.id);el&&el.select();return toast('Added '+name+' with a first table')}
+  if(a==='del-tp'){t.topics=t.topics.filter(x=>x.id!==ds.tp);return commit()}
+  const tp=t.topics.find(x=>x.id===ds.tp);if(!tp)return;tp.groups=tp.groups||[];
+  if(a==='add-g'){const name=$('new-g-'+tp.id).value.trim();if(!name)return toast('Type a table name first.');const g={id:newId('g'),name,trainingIds:[],results:{}};tp.groups.push(g);S.openG=g.id;commit();const el=$('g-tr-'+g.id);el&&el.focus();return}
+  if(a==='del-g'){tp.groups=tp.groups.filter(x=>x.id!==ds.g);return commit()}
+  const g=tp.groups.find(x=>x.id===ds.g);if(!g)return;
+  if(a==='g-add-tr'){const names=splitList($('g-tr-'+g.id).value);if(!names.length)return toast('Type one or more trainings.');
+    let n=0;names.forEach(nm=>{const id=addTraining(nm);if(!g.trainingIds.includes(id)){g.trainingIds.push(id);n++}});commit();const el=$('g-tr-'+g.id);el&&el.focus();return toast('Added '+plural(n,'training'))}
+  if(a==='g-rm-tr'){g.trainingIds=g.trainingIds.filter(x=>x!==ds.tr);Object.values(g.results).forEach(r=>{delete r.missing[ds.tr];delete r.na[ds.tr]});return commit()}
+  if(a==='g-add-emp'){const names=splitList($('g-emp-'+g.id).value);if(!names.length)return toast('Type one or more names.');
+    let n=0;names.forEach(nm=>{const id=addEmployee(nm);if(!g.results[id]){g.results[id]={missing:{},na:{}};n++}});commit();return flushNotes('Added '+(n===1?'1 person':n+' people'))}
+  if(a==='g-rm-emp'){delete g.results[ds.emp];return commit()}
+  if(a==='clear-force'){delete g.results[ds.emp].forceFail;return commit()}
+  if(a==='cyc'){const r=g.results[ds.emp];if(!r)return;const c=cellState(g,ds.emp,ds.tr);
+    if(c==='ok'){r.missing[ds.tr]=true}else if(c==='fail'){delete r.missing[ds.tr];r.na[ds.tr]=true}else{delete r.na[ds.tr]}
+    commit();const nb=document.querySelector(`.cyc[data-g="${g.id}"][data-emp="${ds.emp}"][data-tr="${ds.tr}"]`);nb&&nb.focus();return}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.target.tagName==='TEXTAREA')return;const id=e.target.id||'';
+  const click=sel=>{e.preventDefault();const b=document.querySelector(sel);b&&b.click()};
+  if(id.startsWith('g-tr-'))click(`[data-act="g-add-tr"][data-g="${id.slice(5)}"]`);
+  else if(id.startsWith('new-g-'))click(`[data-act="add-g"][data-tp="${id.slice(6)}"]`);
+  else if(id==='new-topic')click('[data-act="add-tp"]');
+  else if(id==='emp-add-tr')click('[data-act="emp-add-tr"]');
+  else if(id.startsWith('ed-tr-'))click('[data-act="save-tr"]');
+  else if(id.startsWith('ed-emp-'))click('[data-act="save-emp"]');
+});
+document.addEventListener('change',e=>{
+  const el=e.target,ds=el.dataset;if(!ds||!ds.act)return;
+  if(ds.act==='rc-every'||ds.act==='rc-unit'){const t=TR(ds.tr);if(!t)return;
+    if(ds.act==='rc-every'){const n=parseInt(el.value,10);if(n>0){t.every=n;t.unit=t.unit||$('rc-unit-'+ds.tr).value||'months'}else delete t.every}else t.unit=el.value;
+    return commit()}
+  if(ds.act==='rc-date'){const v=el.value;if(v&&!validDate(v)){toast('Pick a valid date.');return render()}
+    const c=compl(ds.emp,ds.tr);c.date=v;delete c.off;if(v>TODAY)toast('That date is in the future. Saved anyway.');return commit()}
+  const t=DATA.tests[S.sel];if(!t)return;
+  if(ds.act==='test-name'){const v=el.value.trim();if(!v){el.value=t.name||'';return toast('The test needs a name.')}t.name=v;return commit()}
+  if(ds.act==='test-date'){const v=el.value.trim();if(!validDate(v)){el.value=t.date;return toast('Pick a valid date.')}t.date=v;return commit()}
+  if(ds.act==='notes'){t.notes=el.value;return persist()}
+  const tp=(t.topics||[]).find(x=>x.id===ds.tp);if(!tp)return;
+  if(ds.act==='tp-name'){const v=el.value.trim();if(v){tp.name=v;commit()}else el.value=tp.name;return}
+  const g=(tp.groups||[]).find(x=>x.id===ds.g);if(!g)return;
+  if(ds.act==='g-name'){const v=el.value.trim();if(v){g.name=v;commit()}else el.value=g.name}
+});
+
+/* ---------- backup (readable copy for safekeeping) ---------- */
+$('btn-export').addEventListener('click',()=>{
+  const blob=new Blob([JSON.stringify({app:'training-compliance-tracker',version:4,exported:new Date().toISOString(),...DATA},null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='training-tracker-backup-'+TODAY+'.json';
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+  toast('Backup downloaded. It is not encrypted, so keep it somewhere private.',6000);
+});
+$('btn-import').addEventListener('click',()=>$('import-file').click());
+$('import-file').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.tests&&!d.trainings&&!d.employees)throw 0;S.pendingImport={file:f.name,data:clean(d)};render();window.scrollTo(0,0)}
+    catch(_){toast("That file isn't a tracker backup. Choose a .json file made with Download backup.")}};
+  r.readAsText(f);e.target.value='';
+});
+
+/* ---------- your Supabase project ----------
+   Optional: paste your Project URL and public (anon/publishable) key between the quotes below,
+   so nobody has to enter them. They are safe to keep here: without the access code they
+   can't read or change anything. Never put the secret or service_role key here. */
+const SUPABASE_URL='https://uljtyxytxaxyhinzltmn.supabase.co';
+const SUPABASE_PUBLIC_KEY='sb_publishable_9sEzrIczpntxrU9Z7QW1eg_oguAs20e';
+
+/* ---------- encryption: the access code locks the data before it leaves this browser ---------- */
+const ENC=new TextEncoder(),DEC=new TextDecoder();
+const toB64=u8=>{let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)};
+const fromB64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const toHex=u8=>[...u8].map(x=>x.toString(16).padStart(2,'0')).join('');
+const newSalt=()=>toB64(crypto.getRandomValues(new Uint8Array(16)));
+/* One slow derivation gives two things: the key that encrypts the data, and a separate proof the database checks before accepting a save. */
+async function deriveKeys(code,salt){
+  const base=await crypto.subtle.importKey('raw',ENC.encode(code),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:fromB64(salt),iterations:600000,hash:'SHA-256'},base,512));
+  const key=await crypto.subtle.importKey('raw',bits.slice(0,32),{name:'AES-GCM'},false,['encrypt','decrypt']);
+  const token=toHex(bits.slice(32));
+  const tokenHash=toHex(new Uint8Array(await crypto.subtle.digest('SHA-256',ENC.encode(token))));
+  return {key,token,tokenHash};
+}
+async function seal(obj,key){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,ENC.encode(JSON.stringify(obj)));return {iv:toB64(iv),data:toB64(new Uint8Array(ct))}}
+async function unseal(row,key){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(row.iv)},key,fromB64(row.data));return JSON.parse(DEC.decode(pt))}
+
+/* ---------- Supabase connection ---------- */
+const CONN_KEY='training-tracker-supabase';
+let sb=null;
+Object.assign(S,{locked:true,ver:0,row:null,keys:null,dirty:false,saving:false});
+function readConn(){if(SUPABASE_URL&&SUPABASE_PUBLIC_KEY)return {url:SUPABASE_URL,key:SUPABASE_PUBLIC_KEY,fixed:true};try{return JSON.parse(localStorage.getItem(CONN_KEY)||'null')}catch(_){return null}}
+function setLocked(l){
+  S.locked=l;$('gate').hidden=!l;$('app').hidden=l;
+  document.querySelector('nav.tabs').hidden=l;$('acct').hidden=l;$('btn-help').hidden=l;$('sync').hidden=l;
+}
+function setSync(k,msg){const el=$('sync');el.className='sync '+k;el.textContent=msg}
+const errText=e=>(e&&(e.message||e.details||e.hint))||String(e||'Unknown error');
+const rpc=async(fn,args)=>{const {data,error}=await sb.rpc(fn,args||{});if(error)throw error;return data};
+const firstRow=d=>Array.isArray(d)?(d[0]||null):d;
+
+function gate(mode,msg){
+  setLocked(true);
+  const c=S.connDraft||readConn()||{},err=msg?`<div class="err" role="alert">${esc(msg)}</div>`:'';
+  let local=null;try{const r=localStorage.getItem(KEY)||localStorage.getItem(OLD_KEYS[0]);if(r)local=clean(JSON.parse(r))}catch(_){}
+  const changeProject=(readConn()||{}).fixed?'':'<p class="fine"><button type="button" class="lnk" data-act="reconnect">Change Supabase project</button></p>';
+  const html={
+    loading:`<h2>Training Compliance Tracker</h2><p>${esc(msg||'Connecting…')}</p>`,
+    connect:`<h2>Connect to your Supabase project</h2>
+      <p>The tracker keeps its encrypted data in your Supabase project so everyone with the access code sees the same thing. You only do this once on each computer.</p>${err}
+      <form id="g-connect">
+        <label class="f" for="g-url">Project URL<input type="url" id="g-url" required placeholder="https://your-project.supabase.co" value="${esc(c.url||'')}" autocomplete="off"></label>
+        <label class="f" for="g-key">Public API key (anon or publishable)<input type="text" id="g-key" required value="${esc(c.key||'')}" autocomplete="off" spellcheck="false"></label>
+        <button class="primary" type="submit">Connect</button>
+      </form>
+      <p class="fine">Find both in Supabase under Project Settings → API Keys. Use the public key, never the secret or service_role key.</p>`,
+    unlock:`<h2>Enter the access code</h2><p>The tracker is locked. Enter the access code to open it.</p>${err}
+      <form id="g-unlock">
+        <label class="f" for="g-code">Access code<input type="password" id="g-code" required autocomplete="off"></label>
+        <button class="primary" type="submit">Open tracker</button>
+      </form>${changeProject}`,
+    setup:`<h2>Set up the shared tracker</h2><p>Choose an access code. Anyone who has it can open and edit the tracker, and it encrypts everything before it's saved, so Supabase only stores scrambled data.</p>${err}
+      <form id="g-setup">
+        <label class="f" for="g-new">Access code (at least 10 characters)<input type="password" id="g-new" required minlength="10" autocomplete="new-password"></label>
+        <label class="f" for="g-new2">Type it again<input type="password" id="g-new2" required minlength="10" autocomplete="new-password"></label>
+        <p class="fine">A few unrelated words make a strong code that's easy to say aloud. If the code is lost, the data can't be recovered, so keep it somewhere safe and download a backup now and then.</p>
+        ${local?`<label class="opt" for="g-local"><input type="checkbox" id="g-local" checked> Start with the data already saved in this browser (${plural(Object.keys(local.tests).length,'test')}, ${plural(Object.keys(local.trainings).length,'training')}, ${plural(Object.keys(local.employees).length,'employee')})</label>`:''}
+        <label class="f" for="g-file">${local?'Or start from':'Start from'} a backup file (optional)<input type="file" id="g-file" accept=".json,application/json"></label>
+        <button class="primary" type="submit">Create the shared tracker</button>
+      </form>${changeProject}`,
+    error:`<h2>Something went wrong</h2>${err}<div class="row"><button class="primary" data-act="retry">Try again</button>${(readConn()||{}).fixed?'':'<button data-act="reconnect">Change Supabase project</button>'}</div>`
+  }[mode];
+  $('gate-card').innerHTML=html;
+  const f=[...$('gate-card').querySelectorAll('input:not([type=checkbox]):not([type=file])')].find(i=>!i.value)||$('gate-card').querySelector('input');f&&f.focus();
+}
+
+async function start(){
+  if(!window.supabase||!window.supabase.createClient)return gate('error',"The tracker couldn't load its connection library. Check your internet connection, then try again.");
+  if(!window.crypto||!crypto.subtle)return gate('error',"This browser can't do the encryption the tracker needs. Open the file in a current version of Chrome, Edge, Firefox or Safari.");
+  const c=readConn();if(!c)return gate('connect');
+  try{sb=window.supabase.createClient(c.url,c.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}})}
+  catch(e){return gate('connect',"That project URL or key doesn't look right. Check them in Supabase and try again.")}
+  gate('loading');
+  try{S.row=firstRow(await rpc('tracker_load'));gate(S.row?'unlock':'setup')}
+  catch(e){gate('error',/tracker_load|function|schema cache/i.test(errText(e))?"The tracker isn't set up in this Supabase project yet. Run the setup script in Supabase's SQL Editor, then try again.":"Couldn't reach Supabase: "+errText(e))}
+}
+async function openTracker(row,keys){
+  DATA=clean(await unseal(row,keys.key));migrate();
+  S.row=row;S.keys=keys;S.ver=+row.version;S.dirty=false;
+  S.localCopy=(()=>{try{return !!(localStorage.getItem(KEY)||localStorage.getItem(OLD_KEYS[0]))}catch(_){return false}})();
+  setLocked(false);setSync('ok','✓ All changes saved');route();
+}
+
+/* ---------- saving: one encrypted copy with a version number, so two people can't overwrite each other unknowingly ---------- */
+let saveTimer=null;
+function queueSave(){if(S.locked||!S.keys)return;S.dirty=true;setSync('busy','Saving…');clearTimeout(saveTimer);saveTimer=setTimeout(flush,600)}
+async function flush(){
+  saveTimer=null;
+  if(S.saving||!S.dirty||!S.keys)return;
+  S.saving=true;S.dirty=false;let retry=false;
+  try{
+    const sealed=await seal(DATA,S.keys.key);
+    const v=+(await rpc('tracker_save',{p_token:S.keys.token,p_expected:S.ver,p_iv:sealed.iv,p_data:sealed.data}));
+    if(v<0){S.saving=false;S.dirty=false;await pullLatest(true);toast("A coworker saved changes at the same moment. Their version is showing now. Please redo your last change.",9000);return}
+    S.ver=v;S.row={...S.row,...sealed,version:v};
+    if(!S.dirty)setSync('ok','✓ All changes saved');
+  }catch(e){
+    if(/wrong_code/.test(errText(e))){S.saving=false;S.dirty=false;S.keys=null;return gate('unlock','The access code was changed by someone else, so your last change was not saved. Enter the new code.')}
+    S.dirty=true;retry=true;setSync('err','Not saved. Retrying…');
+  }finally{S.saving=false}
+  if(S.dirty){clearTimeout(saveTimer);saveTimer=setTimeout(flush,retry?8000:600)}
+  else if(S.pendingPull){S.pendingPull=false;pullLatest()}
+}
+window.addEventListener('beforeunload',e=>{if(S.dirty||S.saving){e.preventDefault();e.returnValue=''}});
+
+/* ---------- picking up coworkers' changes (checks every 10 seconds while the page is open) ---------- */
+async function checkForChanges(){
+  if(S.locked||!sb||document.visibilityState!=='visible')return;
+  try{const v=+(await rpc('tracker_version'));if(v>S.ver)pullLatest()}catch(_){}
+}
+setInterval(checkForChanges,10000);
+document.addEventListener('visibilitychange',checkForChanges);
+async function pullLatest(force){
+  if(S.pulling)return;
+  if(!force&&(S.dirty||S.saving)){S.pendingPull=true;return}
+  S.pulling=true;
+  try{
+    const row=firstRow(await rpc('tracker_load'));if(!row)return;
+    if(+row.version<=S.ver&&!force)return;
+    if(row.salt!==(S.row&&S.row.salt)){S.row=row;S.keys=null;DATA=clean({});S.dirty=false;return gate('unlock','The access code was changed by someone else. Enter the new one.')}
+    DATA=clean(await unseal(row,S.keys.key));migrate();S.ver=+row.version;S.row=row;S.dirty=false;
+    const a=document.activeElement;
+    if(a&&a.closest&&a.closest('#app')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox'&&a.type!=='file')S.deferRender=true;else render();
+    setSync('remote','↻ Updated with a coworker\'s changes');setTimeout(()=>{if(!S.dirty&&!S.saving&&!S.locked)setSync('ok','✓ All changes saved')},4000);
+  }catch(e){setSync('err','Couldn\'t load the latest changes. Retrying…')}
+  finally{S.pulling=false}
+}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(!S.deferRender)return;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest('#app'))return;S.deferRender=false;render()},0));
+
+/* ---------- lock screens ---------- */
+document.addEventListener('submit',async e=>{
+  const id=e.target.id;if(!['g-connect','g-unlock','g-setup','pw-form'].includes(id))return;
+  e.preventDefault();const btn=e.target.querySelector('button[type=submit]');if(btn)btn.disabled=true;
+  try{
+    if(id==='g-connect'){
+      const url=$('g-url').value.trim().replace(/\/+$/,''),key=$('g-key').value.trim();S.connDraft={url,key};
+      if(!/^https:\/\/[^\s/]+$/.test(url))return gate('connect','The project URL should look like https://your-project.supabase.co');
+      if(/service_role|^sb_secret_/i.test(key))return gate('connect',"That looks like a secret key. Use the public (anon or publishable) key instead; the secret one must never go in a file.");
+      S.connDraft=null;try{localStorage.setItem(CONN_KEY,JSON.stringify({url,key}))}catch(_){}
+      return start();
+    }
+    if(id==='g-unlock'){
+      const code=$('g-code').value;gate('loading','Opening…');
+      try{const row=firstRow(await rpc('tracker_load'));if(!row)return gate('setup');S.row=row;await openTracker(row,await deriveKeys(code,row.salt))}
+      catch(err){gate('unlock',err&&err.name==='OperationError'?"That access code isn't right. Try again.":"Couldn't open the tracker: "+errText(err))}
+      return;
+    }
+    if(id==='g-setup'){
+      const p1=$('g-new').value,p2=$('g-new2').value,useLocal=$('g-local')&&$('g-local').checked,file=$('g-file').files[0];
+      if(p1.length<10)return gate('setup','Use at least 10 characters.');
+      if(p1!==p2)return gate('setup',"The two codes don't match.");
+      let startData={};
+      if(file){try{const d=JSON.parse(await file.text());if(!d.tests&&!d.trainings&&!d.employees)throw 0;startData=d}catch(_){return gate('setup',"That file isn't a tracker backup.")}}
+      else if(useLocal){try{startData=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem(OLD_KEYS[0])||'{}')}catch(_){}}
+      gate('loading','Encrypting and saving…');
+      DATA=clean(startData);migrate();
+      const salt=newSalt(),keys=await deriveKeys(p1,salt),sealed=await seal(DATA,keys.key);
+      try{await rpc('tracker_create',{p_salt:salt,p_iv:sealed.iv,p_data:sealed.data,p_token_hash:keys.tokenHash})}
+      catch(err){
+        if(/already_set_up/.test(errText(err))){S.row=firstRow(await rpc('tracker_load'));return gate('unlock','Someone else set up the tracker a moment ago. Enter the access code they chose.')}
+        return gate('setup',"Couldn't save: "+errText(err));
+      }
+      await openTracker({salt,...sealed,version:1},keys);
+      return toast('Shared tracker created. Give the access code to your coworkers yourself.',7000);
+    }
+    if(id==='pw-form'){
+      const p1=$('pw-new').value,p2=$('pw-new2').value;
+      if(p1.length<10)return toast('Use at least 10 characters.');
+      if(p1!==p2)return toast("The two codes don't match.");
+      clearTimeout(saveTimer);S.dirty=false;
+      const salt=newSalt(),keys=await deriveKeys(p1,salt),sealed=await seal(DATA,keys.key);
+      let v;try{v=+(await rpc('tracker_rekey',{p_token:S.keys.token,p_expected:S.ver,p_salt:salt,p_iv:sealed.iv,p_data:sealed.data,p_token_hash:keys.tokenHash}))}
+      catch(err){return toast("Couldn't change the code: "+errText(err),7000)}
+      if(v<0){await pullLatest(true);return toast('A coworker saved changes at the same moment. Try changing the code again.',7000)}
+      S.keys=keys;S.row={salt,...sealed,version:v};S.ver=v;S.pwChange=false;render();setSync('ok','✓ All changes saved');
+      return toast('Access code changed. Tell everyone the new one.',7000);
+    }
+  }finally{if(btn&&document.body.contains(btn))btn.disabled=false}
+});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+  if(a==='reconnect'){try{localStorage.removeItem(CONN_KEY)}catch(_){}sb=null;return gate('connect')}
+  if(a==='retry')return start();
+});
+async function lockTracker(){
+  if(S.dirty){clearTimeout(saveTimer);await flush()}
+  DATA=clean({});S.keys=null;S.ver=0;S.pwChange=false;S.pendingImport=null;
+  gate('unlock');
+}
+$('btn-lock').addEventListener('click',lockTracker);
+$('btn-pw').addEventListener('click',()=>{S.pwChange=true;render();window.scrollTo(0,0);const f=$('pw-new');f&&f.focus()});
+
+/* ---------- start ---------- */
+start();
+</script>
+</body>
+</html>
